@@ -18,6 +18,24 @@ pub static TIMED_OUT: AtomicBool = AtomicBool::new(false);
 // so the only way to pass state to them is through a module-level global.
 static STATE: OnceLock<Arc<Mutex<GameState>>> = OnceLock::new();
 
+fn unblock_sigalrm_on_current_thread() {
+    unsafe {
+        let mut mask: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut mask);
+        libc::sigaddset(&mut mask, libc::SIGALRM);
+        libc::pthread_sigmask(libc::SIG_UNBLOCK, &mask, std::ptr::null_mut());
+    }
+}
+
+fn install_sigalrm_handler() {
+    unsafe {
+        let mut sa: libc::sigaction = std::mem::zeroed();
+        sa.sa_sigaction = SigalrmHandler as *const () as libc::sighandler_t;
+        libc::sigemptyset(&mut sa.sa_mask);
+        sa.sa_flags = 0;
+        libc::sigaction(libc::SIGALRM, &sa, std::ptr::null_mut());
+    }
+}
 
 // ----------------------------------------------------------
 // TODO 3-A: Implement `RegisterSignalHandler`
@@ -25,9 +43,8 @@ static STATE: OnceLock<Arc<Mutex<GameState>>> = OnceLock::new();
 // ----------------------------------------------------------
 pub fn RegisterSignalHandler(state: Arc<Mutex<GameState>>) {
     let _ = STATE.set(state);
-    unsafe {
-        libc::signal(libc::SIGALRM, SigalrmHandler as *const () as libc::sighandler_t);
-    }
+    unblock_sigalrm_on_current_thread();
+    install_sigalrm_handler();
 }
 
 // ----------------------------------------------------------
@@ -38,12 +55,6 @@ pub fn RegisterSignalHandler(state: Arc<Mutex<GameState>>) {
 // Read about how to set a value of an AtomicBool in Rust to set TIMED_OUT to false.
 // ----------------------------------------------------------
 extern "C" fn SigalrmHandler(_sig: libc::c_int) {
-    // macOS resets signal() handlers after each delivery; re-register so
-    // setitimer keeps firing SigalrmHandler on every tick.
-    unsafe {
-        libc::signal(libc::SIGALRM, SigalrmHandler as *const () as libc::sighandler_t);
-    }
-
     if TIMED_OUT.load(Ordering::SeqCst) {
         return;
     }
@@ -78,6 +89,7 @@ pub fn TimeOutForLevel(level: usize) -> u64 {
 // ----------------------------------------------------------
 pub fn Start(_timeout_secs: u64) {
     Stop();
+    unblock_sigalrm_on_current_thread();
     TIMED_OUT.store(false, Ordering::SeqCst);
     let itv = libc::itimerval {
         it_value:    libc::timeval { tv_sec: 1, tv_usec: 0 },

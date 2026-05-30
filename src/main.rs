@@ -2,8 +2,8 @@
 //  University of Puerto Rico, Mayagüez
 // ============================================================
 //  Authors (Team of 2):
-//    1. Evelyn Vásquez
-//    2. _______________________________
+//    1. Fernando Hidalgo
+//    2. Jachikasielu Uwakweh
 //
 // ============================================================
 
